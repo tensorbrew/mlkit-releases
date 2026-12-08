@@ -46,8 +46,11 @@ sleep 1
 # 5. Start FastAPI backend (serves both API and compiled frontend_dist)
 echo "[+] Starting MLKit backend on port $PORT..."
 cd "$INSTALL_DIR"
+DATA_DIR="${MLKIT_DATA_DIR:-$INSTALL_DIR}"
+mkdir -p "$DATA_DIR"
 FRONTEND_DIST="$INSTALL_DIR/frontend_dist" \
-DATABASE_URL="${DATABASE_URL:-sqlite:///$INSTALL_DIR/mlkit.db}" \
+MLKIT_DATA_DIR="$DATA_DIR" \
+DATABASE_URL="${DATABASE_URL:-sqlite:///$DATA_DIR/mlkit.db}" \
 PORT="$PORT" \
 nohup "$VENV_DIR/bin/python" "$INSTALL_DIR/run_server.py" > "$INSTALL_DIR/backend.log" 2>&1 &
 
