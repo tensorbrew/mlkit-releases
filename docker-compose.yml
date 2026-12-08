@@ -6,7 +6,7 @@ services:
     environment:
       - ENV=cloud
       - DATABASE_URL=sqlite:////app/data/mlkit.db
-      - APP_VERSION=${APP_VERSION:-0.1.54}
+      - APP_VERSION=${APP_VERSION:-0.1.55}
       - MLKIT_PIP_TARGET=/app/venv/site-packages
       - PYTHONPATH=/app/venv/site-packages
     volumes:
@@ -14,6 +14,7 @@ services:
       - backend_models:/app/models
       - backend_venv:/app/venv
       - backend_data:/app/data
+      - backend_storage:/app/storage
 
   frontend:
     image: ghcr.io/tensorbrew/mlkit-releases-frontend:latest
@@ -27,3 +28,4 @@ volumes:
   backend_models:
   backend_venv:
   backend_data:
+  backend_storage:
