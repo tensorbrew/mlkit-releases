@@ -6,7 +6,7 @@ services:
     environment:
       - ENV=cloud
       - DATABASE_URL=sqlite:////app/data/mlkit.db
-      - APP_VERSION=${APP_VERSION:-0.1.55}
+      - APP_VERSION=${APP_VERSION:-0.1.56}
       - MLKIT_PIP_TARGET=/app/venv/site-packages
       - PYTHONPATH=/app/venv/site-packages
     volumes:
