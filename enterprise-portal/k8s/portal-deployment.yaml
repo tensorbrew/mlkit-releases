@@ -1,0 +1,124 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: mlkit-workspaces
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: mlkit-portal-sa
+  namespace: mlkit-workspaces
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: mlkit-portal-orchestrator
+  namespace: mlkit-workspaces
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "services"]
+    verbs: ["get", "list", "watch", "create", "delete"]
+  - apiGroups: [""]
+    resources: ["pods/log"]
+    verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: mlkit-portal-orchestrator-binding
+  namespace: mlkit-workspaces
+subjects:
+  - kind: ServiceAccount
+    name: mlkit-portal-sa
+    namespace: mlkit-workspaces
+roleRef:
+  kind: Role
+  name: mlkit-portal-orchestrator
+  apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: mlkit-portal-secrets
+  namespace: mlkit-workspaces
+type: Opaque
+stringData:
+  PORTAL_JWT_SECRET: "change-me-to-a-long-random-secret"
+  PORTAL_DATABASE_URL: "sqlite:////data/portal.db"
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: mlkit-portal-data
+  namespace: mlkit-workspaces
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mlkit-enterprise-portal
+  namespace: mlkit-workspaces
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mlkit-enterprise-portal
+  template:
+    metadata:
+      labels:
+        app: mlkit-enterprise-portal
+    spec:
+      serviceAccountName: mlkit-portal-sa
+      containers:
+        - name: portal
+          image: ghcr.io/tensorbrew/mlkit-enterprise-portal:latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8010
+          env:
+            - name: ORCHESTRATOR_MODE
+              value: "kubernetes"
+            - name: K8S_NAMESPACE
+              value: "mlkit-workspaces"
+            - name: MLKIT_WORKER_IMAGE
+              value: "ghcr.io/tensorbrew/mlkit-releases-worker:latest"
+            - name: MLKIT_LICENSE_VERIFY_URL
+              value: "https://us-central1-nebr-info.cloudfunctions.net/verify_org_license"
+            - name: REAPER_INTERVAL_SECONDS
+              value: "60"
+            - name: PORTAL_JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: mlkit-portal-secrets
+                  key: PORTAL_JWT_SECRET
+            - name: PORTAL_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: mlkit-portal-secrets
+                  key: PORTAL_DATABASE_URL
+          volumeMounts:
+            - name: portal-data
+              mountPath: /data
+      volumes:
+        - name: portal-data
+          persistentVolumeClaim:
+            claimName: mlkit-portal-data
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mlkit-enterprise-portal
+  namespace: mlkit-workspaces
+spec:
+  type: LoadBalancer
+  selector:
+    app: mlkit-enterprise-portal
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8010

@@ -1,0 +1,50 @@
+services:
+  traefik:
+    image: traefik:v3.6
+    container_name: mlkit-traefik
+    command:
+      - "--providers.docker=true"
+      - "--providers.docker.exposedbydefault=false"
+      - "--providers.docker.network=mlkit_net"
+      - "--entrypoints.web.address=:80"
+    ports:
+      - "80:80"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - mlkit_net
+    restart: unless-stopped
+
+  mlkit-portal:
+    image: ${PORTAL_IMAGE:-ghcr.io/tensorbrew/mlkit-enterprise-portal:latest}
+    container_name: mlkit-enterprise-portal
+    ports:
+      - "8010:8010"
+    environment:
+      - PORTAL_DATABASE_URL=${PORTAL_DATABASE_URL:-sqlite:////data/portal.db}
+      - PORTAL_JWT_SECRET=${PORTAL_JWT_SECRET:-change-this-portal-secret}
+      - MLKIT_LICENSE_VERIFY_URL=${MLKIT_LICENSE_VERIFY_URL:-https://us-central1-nebr-info.cloudfunctions.net/verify_org_license}
+      - ORCHESTRATOR_MODE=${ORCHESTRATOR_MODE:-docker}
+      - MLKIT_WORKER_IMAGE=${MLKIT_WORKER_IMAGE:-ghcr.io/tensorbrew/mlkit-releases-worker:latest}
+      - PORTAL_BASE_DOMAIN=${PORTAL_BASE_DOMAIN:-}
+      - DOCKER_NETWORK=mlkit_net
+      - TRAEFIK_ENABLED=true
+      - REAPER_INTERVAL_SECONDS=${REAPER_INTERVAL_SECONDS:-60}
+    volumes:
+      - portal_data:/data
+      - /var/run/docker.sock:/var/run/docker.sock
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.mlkit-portal.rule=PathPrefix(`/`)"
+      - "traefik.http.routers.mlkit-portal.priority=1"
+      - "traefik.http.services.mlkit-portal.loadbalancer.server.port=8010"
+    networks:
+      - mlkit_net
+    restart: unless-stopped
+
+networks:
+  mlkit_net:
+    name: mlkit_net
+
+volumes:
+  portal_data:
