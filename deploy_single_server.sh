@@ -64,6 +64,26 @@ else
     echo "[+] Docker Compose is available."
 fi
 
+# 1b. Auto-install NVIDIA Container Toolkit if GPU is present
+if command -v nvidia-smi >/dev/null 2>&1; then
+    if docker info 2>/dev/null | grep -qi "Runtimes:.*nvidia"; then
+        echo "[+] NVIDIA Docker runtime is already configured."
+    elif command -v apt-get >/dev/null 2>&1; then
+        echo "[-] NVIDIA GPU detected, installing nvidia-container-toolkit..."
+        curl -fsSL https://nvidia.github.io/libnvidia-container/gpgkey | sudo gpg --dearmor -o /usr/share/keyrings/nvidia-container-toolkit-keyring.gpg --yes
+        curl -s -L https://nvidia.github.io/libnvidia-container/stable/deb/nvidia-container-toolkit.list | \
+            sed 's#deb https://#deb [signed-by=/usr/share/keyrings/nvidia-container-toolkit-keyring.gpg] https://#g' | \
+            sudo tee /etc/apt/sources.list.d/nvidia-container-toolkit.list >/dev/null
+        sudo apt-get update
+        sudo apt-get install -y nvidia-container-toolkit
+        sudo nvidia-ctk runtime configure --runtime=docker
+        sudo systemctl restart docker
+        echo "[+] NVIDIA Container Toolkit installed and Docker restarted!"
+    else
+        echo "[!] NVIDIA GPU detected, but automatic nvidia-container-toolkit install only supports apt-get."
+    fi
+fi
+
 # 2. Setup Environment Configuration (.env)
 ENV_FILE="backend/.env"
 
@@ -165,26 +185,32 @@ if [ -n "$DATA_DIR" ]; then
 fi
 
 # 5. Start Stack
+COMPOSE_ARGS="-f docker-compose.yml"
+if command -v nvidia-smi >/dev/null 2>&1 && [ -f "docker-compose.gpu.yml" ] && docker info 2>/dev/null | grep -qi "Runtimes:.*nvidia"; then
+    echo "[+] NVIDIA GPU runtime detected — enabling docker-compose.gpu.yml"
+    COMPOSE_ARGS="-f docker-compose.yml -f docker-compose.gpu.yml"
+fi
+
 echo "[+] Pulling latest container images..."
 if docker compose version >/dev/null 2>&1; then
-    docker compose pull
-    docker compose up -d
+    docker compose $COMPOSE_ARGS pull
+    docker compose $COMPOSE_ARGS up -d
 else
-    docker-compose pull
-    docker-compose up -d
+    docker-compose $COMPOSE_ARGS pull
+    docker-compose $COMPOSE_ARGS up -d
 fi
 
 echo "[+] Waiting for Python backend and package installation to complete..."
 echo "[*] Tailing backend initialization logs:"
 if docker compose version >/dev/null 2>&1; then
-    docker compose logs -f backend | while read -r line; do
+    docker compose $COMPOSE_ARGS logs -f backend | while read -r line; do
         echo "$line"
         if [[ "$line" == *"Custom packages setup complete!"* ]]; then
             break
         fi
     done
 else
-    docker-compose logs -f backend | while read -r line; do
+    docker-compose $COMPOSE_ARGS logs -f backend | while read -r line; do
         echo "$line"
         if [[ "$line" == *"Custom packages setup complete!"* ]]; then
             break
