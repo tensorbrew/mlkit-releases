@@ -46,6 +46,52 @@ else
     echo "[+] Docker Compose is available."
 fi
 
+# 1b. Auto-install NVIDIA Container Toolkit if GPU is present (Docker mode)
+DOCKER_CMD="docker"
+if ! docker info >/dev/null 2>&1 && sudo docker info >/dev/null 2>&1; then
+    DOCKER_CMD="sudo docker"
+    echo "[*] Using 'sudo docker' for this session (re-login or run 'newgrp docker' later for passwordless docker)."
+fi
+
+if [ "$ORCHESTRATOR_MODE" != "kubernetes" ] && command -v nvidia-smi >/dev/null 2>&1; then
+    if $DOCKER_CMD info 2>/dev/null | grep -qi "Runtimes:.*nvidia"; then
+        echo "[+] NVIDIA Docker runtime is already configured."
+    elif command -v apt-get >/dev/null 2>&1; then
+        echo "[-] NVIDIA GPU detected, installing nvidia-container-toolkit..."
+        curl -fsSL https://nvidia.github.io/libnvidia-container/gpgkey | sudo gpg --dearmor -o /usr/share/keyrings/nvidia-container-toolkit-keyring.gpg --yes
+        curl -s -L https://nvidia.github.io/libnvidia-container/stable/deb/nvidia-container-toolkit.list | \
+            sed 's#deb https://#deb [signed-by=/usr/share/keyrings/nvidia-container-toolkit-keyring.gpg] https://#g' | \
+            sudo tee /etc/apt/sources.list.d/nvidia-container-toolkit.list >/dev/null
+        sudo apt-get update
+        sudo apt-get install -y nvidia-container-toolkit
+        sudo nvidia-ctk runtime configure --runtime=docker
+        sudo systemctl restart docker
+        echo "[+] NVIDIA Container Toolkit installed and Docker restarted!"
+    else
+        echo "[!] NVIDIA GPU detected, but automatic nvidia-container-toolkit install only supports apt-get. Install nvidia-container-toolkit manually to enable GPU."
+    fi
+fi
+
+# 1c. Pre-flight checks: ports 80/8010 & outbound HTTPS connectivity
+if [ "$ORCHESTRATOR_MODE" != "kubernetes" ] && command -v ss >/dev/null 2>&1; then
+    for PORT in 80 8010; do
+        if ss -tulpn 2>/dev/null | grep -q ":${PORT} "; then
+            echo "[!] WARNING: Port ${PORT} is already in use on this machine:"
+            ss -tulpn 2>/dev/null | grep ":${PORT} " || true
+            echo "    If Traefik or Portal fails to bind port ${PORT}, stop the conflicting service (e.g. nginx/apache2) and re-run."
+        fi
+    done
+fi
+
+if command -v curl >/dev/null 2>&1; then
+    if ! curl -fsSI --connect-timeout 5 https://ghcr.io >/dev/null 2>&1; then
+        echo "[!] WARNING: Cannot reach https://ghcr.io. Ensure outbound HTTPS (port 443) is allowed in your firewall/VPC."
+    fi
+    if ! curl -sI --connect-timeout 5 "$MLKIT_LICENSE_VERIFY_URL" >/dev/null 2>&1; then
+        echo "[!] WARNING: Cannot reach license server ($MLKIT_LICENSE_VERIFY_URL). Ensure outbound HTTPS (port 443) is allowed."
+    fi
+fi
+
 # 2. Generate .env if missing or if secret provided
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
@@ -76,25 +122,22 @@ fi
 # 3. Build & Start Portal + Traefik
 if [ "$ORCHESTRATOR_MODE" = "kubernetes" ]; then
     echo "[+] Building portal image for Kubernetes..."
-    docker build -t mlkit-enterprise-portal:latest .
+    $DOCKER_CMD build -t mlkit-enterprise-portal:latest .
     echo "[!] Push mlkit-enterprise-portal:latest to your cluster registry and deploy with ORCHESTRATOR_MODE=kubernetes."
 else
     COMPOSE_FILE="docker-compose.yml"
-    COMPOSE_ACTION="up -d --build"
     if [ -f "docker-compose.prod.yml" ] && [ ! -f "Dockerfile" ]; then
         COMPOSE_FILE="docker-compose.prod.yml"
-        COMPOSE_ACTION="pull && docker compose -f docker-compose.prod.yml up -d"
     elif [ -f "docker-compose.prod.yml" ] && [ "${USE_PREBUILT_IMAGE:-true}" = "true" ]; then
         COMPOSE_FILE="docker-compose.prod.yml"
-        COMPOSE_ACTION="up -d"
     fi
     echo "[+] Starting MLKit Enterprise Portal + Traefik using ${COMPOSE_FILE}..."
-    if docker compose version >/dev/null 2>&1; then
+    if $DOCKER_CMD compose version >/dev/null 2>&1; then
         if [ "$COMPOSE_FILE" = "docker-compose.prod.yml" ]; then
-            docker compose -f "$COMPOSE_FILE" pull
-            docker compose -f "$COMPOSE_FILE" up -d
+            $DOCKER_CMD compose -f "$COMPOSE_FILE" pull
+            $DOCKER_CMD compose -f "$COMPOSE_FILE" up -d
         else
-            docker compose -f "$COMPOSE_FILE" up -d --build
+            $DOCKER_CMD compose -f "$COMPOSE_FILE" up -d --build
         fi
     else
         docker-compose -f "$COMPOSE_FILE" up -d
