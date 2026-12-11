@@ -92,10 +92,19 @@ if command -v curl >/dev/null 2>&1; then
     fi
 fi
 
-# 2. Generate .env if missing or if secret provided
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-cd "$ROOT_DIR"
+# 2. Resolve working directory (supports both local repo and `curl | bash` one-liner)
+if [ -n "${BASH_SOURCE[0]:-}" ] && [ -f "${BASH_SOURCE[0]}" ]; then
+    SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+    ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+    cd "$ROOT_DIR"
+elif [ ! -f "docker-compose.yml" ] && [ ! -f "docker-compose.prod.yml" ]; then
+    mkdir -p mlkit-enterprise && cd mlkit-enterprise
+fi
+
+if [ "$ORCHESTRATOR_MODE" != "kubernetes" ] && [ ! -f "docker-compose.yml" ] && [ ! -f "docker-compose.prod.yml" ]; then
+    echo "[+] Downloading docker-compose.yml..."
+    curl -fsSL https://raw.githubusercontent.com/tensorbrew/mlkit-releases/main/enterprise-portal/docker-compose.yml -o docker-compose.yml
+fi
 
 if [ -z "$PORTAL_JWT_SECRET" ]; then
     if command -v openssl >/dev/null 2>&1; then
