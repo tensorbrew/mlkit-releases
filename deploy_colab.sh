@@ -40,7 +40,6 @@ fi
 
 # 4. Restart backend if already running on this port
 pkill -f "run_server.py" >/dev/null 2>&1 || true
-pkill -f "cloudflared tunnel --url http://localhost:$PORT" >/dev/null 2>&1 || true
 sleep 1
 
 # 5. Start FastAPI backend (serves both API and compiled frontend_dist)
@@ -63,30 +62,9 @@ for i in $(seq 1 45); do
     sleep 2
 done
 
-# 6. Expose UI via cloudflared tunnel
-if ! command -v cloudflared >/dev/null 2>&1; then
-    echo "[+] Downloading cloudflared..."
-    curl -fsSL https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -o /usr/local/bin/cloudflared
-    chmod +x /usr/local/bin/cloudflared
-fi
-
-nohup cloudflared tunnel --url "http://localhost:$PORT" > "$INSTALL_DIR/tunnel.log" 2>&1 &
-TUNNEL_URL=""
-for i in $(seq 1 20); do
-    TUNNEL_URL=$(grep -oE "https://[a-zA-Z0-9-]+\.trycloudflare\.com" "$INSTALL_DIR/tunnel.log" | head -n 1 || true)
-    if [ -n "$TUNNEL_URL" ]; then
-        break
-    fi
-    sleep 1
-done
-
 echo "========================================================"
-if [ -n "$TUNNEL_URL" ]; then
-    echo "[+] MLKit UI URL: $TUNNEL_URL"
-else
-    echo "[!] Tunnel URL not found yet; check $INSTALL_DIR/tunnel.log"
-    echo "    Or in a Colab Python cell run:"
-    echo "    from google.colab import output; output.serve_kernel_port_as_window($PORT)"
-fi
+echo "[+] MLKit backend is running on port $PORT."
+echo "    Run Step 2 in Colab to open the private MLKit UI URL:"
+echo "    from google.colab import output; print(output.eval_js('google.colab.kernel.proxyPort($PORT)'))"
 echo "    Logs: $INSTALL_DIR/backend.log"
 echo "========================================================"
