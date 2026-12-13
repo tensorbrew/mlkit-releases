@@ -1,5 +1,6 @@
 services:
   backend:
+    image: ghcr.io/tensorbrew/mlkit-releases-backend:cuda
     deploy:
       resources:
         reservations:
