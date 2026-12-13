@@ -76,12 +76,25 @@ curl -fsSL "$BUNDLE_URL" -o /tmp/mlkit-linux.tar.gz
 tar -xzf /tmp/mlkit-linux.tar.gz -C "$INSTALL_DIR"
 rm -f /tmp/mlkit-linux.tar.gz
 
-# 3. Install Python dependencies into isolated venv
+# 3. Install Python + Deep Learning dependencies into isolated venv
 echo "[+] Installing Python dependencies..."
 uv pip install --python "$VENV_DIR/bin/python" -r "$INSTALL_DIR/requirements_frozen.txt"
 if [ -s "$INSTALL_DIR/requirements.txt" ]; then
     uv pip install --python "$VENV_DIR/bin/python" -r "$INSTALL_DIR/requirements.txt"
 fi
+
+echo "[+] Installing Deep Learning dependencies..."
+if command -v nvidia-smi >/dev/null 2>&1 && nvidia-smi >/dev/null 2>&1; then
+    echo "[+] NVIDIA GPU detected — installing CUDA-enabled PyTorch (cu126)..."
+    uv pip install --python "$VENV_DIR/bin/python" --index-url https://download.pytorch.org/whl/cu126 torch torchvision torchaudio
+else
+    echo "[+] No GPU detected — installing CPU-only PyTorch..."
+    uv pip install --python "$VENV_DIR/bin/python" --extra-index-url https://download.pytorch.org/whl/cpu torch torchvision torchaudio
+fi
+if [ -s "$INSTALL_DIR/requirements_dl.txt" ]; then
+    uv pip install --python "$VENV_DIR/bin/python" -r "$INSTALL_DIR/requirements_dl.txt"
+fi
+uv pip install --python "$VENV_DIR/bin/python" --no-deps timm==1.0.31
 
 # 4. Stop any previous instance running from this install
 pkill -f "$INSTALL_DIR/run_server.py" >/dev/null 2>&1 || true
