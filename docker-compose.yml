@@ -6,15 +6,26 @@ services:
     environment:
       - ENV=cloud
       - DATABASE_URL=sqlite:////app/data/mlkit.db
-      - APP_VERSION=${APP_VERSION:-0.1.21}
+      - APP_VERSION=${APP_VERSION:-0.1.61}
       - MLKIT_PIP_TARGET=/app/venv/site-packages
       - PYTHONPATH=/app/venv/site-packages
+      - OLLAMA_BASE_URL=${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       - backend_uploads:/app/uploads
       - backend_models:/app/models
       - backend_venv:/app/venv
       - backend_data:/app/data
       - backend_storage:/app/storage
+
+  ollama:
+    image: ollama/ollama:latest
+    profiles: ["ollama"]
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_models:/root/.ollama
 
   frontend:
     image: ghcr.io/tensorbrew/mlkit-releases-frontend:latest
@@ -29,3 +40,4 @@ volumes:
   backend_venv:
   backend_data:
   backend_storage:
+  ollama_models:
